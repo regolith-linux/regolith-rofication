@@ -37,9 +37,23 @@ def next_id_filename(filename: str) -> str:
     return os.path.splitext(filename)[0] + '.next-id'
 
 
+def do_not_disturb_filename(filename: str) -> str:
+    """The file in the queue's directory that keeps the do-not-disturb mode."""
+    return os.path.join(os.path.dirname(filename), 'do-not-disturb')
+
+
+def load_do_not_disturb(filename: str) -> bool:
+    try:
+        with open(do_not_disturb_filename(filename), 'r') as f:
+            return f.read().strip() == 'on'
+    except OSError:
+        return False
+
+
 class NotificationQueue:
     def __init__(self, mapping: Mapping[int, Notification] = None,
-                 single_notification_apps: Iterable[str] = None, next_id: int = 1) -> None:
+                 single_notification_apps: Iterable[str] = None, next_id: int = 1,
+                 do_not_disturb: bool = False) -> None:
         self._lock = threading.Lock()
         self._single_notification_apps: Tuple[str, ...] = fetch_single_notification_apps() \
             if single_notification_apps is None else tuple(single_notification_apps)
@@ -50,8 +64,14 @@ class NotificationQueue:
         # when set, the next ID is written there before one is handed out, so that IDs aren't
         # handed out twice even when the daemon is killed before it saves the queue
         self.next_id_file: Optional[str] = None
+        self._do_not_disturb: bool = bool(do_not_disturb)
+        # notification added or replaced by a sender
+        self.notification_put = Event()
         self.notification_seen = Event()
         self.notification_closed = Event()
+        # the user invoked one of the notification's actions
+        self.notification_action = Event()
+        self.do_not_disturb_changed = Event()
 
     def __len__(self) -> int:
         return len(self._mapping)
@@ -62,6 +82,33 @@ class NotificationQueue:
     @property
     def lock(self) -> threading.Lock:
         return self._lock
+
+    def get(self, nid: int) -> Optional[Notification]:
+        return self._mapping.get(nid)
+
+    @property
+    def do_not_disturb(self) -> bool:
+        return self._do_not_disturb
+
+    def set_do_not_disturb(self, enabled: bool) -> bool:
+        """Switch do-not-disturb on or off; returns whether the mode changed."""
+        enabled = bool(enabled)
+        if enabled == self._do_not_disturb:
+            return False
+        print(f'Do not disturb: {"on" if enabled else "off"}')
+        self._do_not_disturb = enabled
+        self.do_not_disturb_changed.notify(enabled)
+        return True
+
+    def save_do_not_disturb(self, filename: str) -> None:
+        """Keep the do-not-disturb mode next to the queue file, without touching the queue file."""
+        path = do_not_disturb_filename(filename)
+        try:
+            with open(path + '.tmp', 'w') as f:
+                f.write('on\n' if self._do_not_disturb else 'off\n')
+            os.replace(path + '.tmp', path)
+        except OSError:
+            warn('Failed to save the do-not-disturb mode')
 
     def save(self, filename: str) -> None:
         try:
@@ -75,6 +122,7 @@ class NotificationQueue:
             if os.path.exists(filename):
                 os.unlink(filename)
         self.save_next_id(next_id_filename(filename))
+        self.save_do_not_disturb(filename)
 
     def save_next_id(self, filename: str) -> None:
         try:
@@ -109,6 +157,13 @@ class NotificationQueue:
             return
         warn(f'Unable to find notification {nid}')
 
+    def invoke(self, nid: int, action_key: str) -> None:
+        if nid in self._mapping:
+            print(f'Invoking {action_key!r} on: {nid}')
+            self.notification_action.notify(self._mapping[nid], action_key)
+            return
+        warn(f'Unable to find notification {nid}')
+
     def remove(self, nid: int, reason: CloseReason = CloseReason.DISMISSED) -> None:
         if nid in self._mapping:
             print(f'Removing: {nid}')
@@ -137,6 +192,7 @@ class NotificationQueue:
             notification.id = to_replace
             print(f'Replacing: {notification.id}')
             self._mapping[notification.id] = notification
+            self.notification_put.notify(notification)
             return
 
         nid = self._last_id
@@ -147,6 +203,7 @@ class NotificationQueue:
         self._last_id = nid + 1
         print(f'Adding: {notification.id}')
         self._mapping[notification.id] = notification
+        self.notification_put.notify(notification)
 
     def cleanup(self) -> None:
         now = time.time()
@@ -167,6 +224,8 @@ class NotificationQueue:
         except (OSError, ValueError):
             next_id = 1
 
+        do_not_disturb = load_do_not_disturb(filename)
+
         if not os.path.exists(filename):
             print('Creating empty notification queue')
             return [], next_id
@@ -186,10 +245,12 @@ class NotificationQueue:
     @classmethod
     def load(cls, filename: str) -> 'NotificationQueue':
         notifications, next_id = cls._read(filename)
-        return cls({n.id: n for n in notifications}, next_id=next_id)
+        return cls({n.id: n for n in notifications}, next_id=next_id,
+                   do_not_disturb=load_do_not_disturb(filename))
 
     @classmethod
-    def load_all(cls, sources: Sequence[Union[str, Tuple[Sequence[Notification], int]]]) -> 'NotificationQueue':
+    def load_all(cls, sources: Sequence[Union[str, Tuple[Sequence[Notification], int]]],
+                 do_not_disturb: bool = False) -> 'NotificationQueue':
         """Merge several queues: saved queues, given by file name, and queues held in memory by daemons
         this one replaces, given as their notifications and next ID. Earlier sources keep their IDs; a
         notification whose ID is taken gets a new one. A file named more than once is read once."""
@@ -204,7 +265,7 @@ class NotificationQueue:
             loaded.append(source)
         if len(loaded) == 1:
             notifications, next_id = loaded[0]
-            return cls({n.id: n for n in notifications}, next_id=next_id)
+            return cls({n.id: n for n in notifications}, next_id=next_id, do_not_disturb=do_not_disturb)
 
         mapping: MutableMapping[int, Notification] = {}
         renumber = []
@@ -214,7 +275,8 @@ class NotificationQueue:
                     renumber.append(notification)
                 else:
                     mapping[notification.id] = notification
-        queue = cls(dict(sorted(mapping.items())), next_id=max([1, *(next_id for _, next_id in loaded)]))
+        queue = cls(dict(sorted(mapping.items())), next_id=max([1, *(next_id for _, next_id in loaded)]),
+                    do_not_disturb=do_not_disturb)
         for notification in renumber:
             notification.id = queue._last_id
             queue._last_id += 1
