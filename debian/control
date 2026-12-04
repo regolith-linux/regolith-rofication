@@ -3,6 +3,7 @@ Section: x11
 Priority: optional
 Maintainer: Ken Gilmer <kgilmer@gmail.com>
 Build-Depends: debhelper (>= 11),
+               dbus,
                dh-python,
                python3-gi (>= 3.26.1),
                python3-dbus (>= 1.2.6),
