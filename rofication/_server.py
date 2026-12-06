@@ -56,6 +56,10 @@ class RoficationRequestHandler(BaseRequestHandler):
         with self.server.queue.lock:
             self.server.queue.see(nid)
 
+    def invoke(self, nid: int, action_key: str) -> None:
+        with self.server.queue.lock:
+            self.server.queue.invoke(nid, action_key)
+
     def handle(self) -> None:
         # A client that connects and sends nothing must not hold up the daemon when it stops.
         self.request.settimeout(REQUEST_TIMEOUT)
@@ -85,6 +89,11 @@ class RoficationRequestHandler(BaseRequestHandler):
                 elif cmd == 'see':
                     # see an item, set the urgency to normal and activate
                     self.see(nid=int(arg))
+                elif cmd == 'invoke':
+                    # run one of an item's actions; 'default' is the same as seeing it
+                    # The argument is the id and the action key around one colon; the key can contain colons
+                    nid_text, action_key = arg.split(':', 1)
+                    self.invoke(nid=int(nid_text), action_key=action_key)
             except ValueError:
                 # a notification id that isn't a number: nothing to do
                 print(f'rofication: ignored the request {cmd!r} with argument {arg!r}', file=sys.stderr)
