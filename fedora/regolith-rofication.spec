@@ -20,7 +20,7 @@ BuildRequires:  python3-dbus
 
 Requires:       python3-gobject
 Requires:       python3-dbus
-Provides:       notification-daemon
+Provides:       desktop-notification-daemon
 Conflicts:      dunst
 
 %description
@@ -43,5 +43,5 @@ Rofication provides an unobtrusive notification system.
 %files -f regolith-rofication.files
 
 %changelog
-* Sat Dec 05 2026 Joseph Moon <joemoonmeta@meta.com> - 1.6.0-1
+* Sun Dec 06 2026 Joseph Moon <joemoonmeta@meta.com> - 1.6.0-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
