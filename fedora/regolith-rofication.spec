@@ -33,6 +33,9 @@ Rofication provides an unobtrusive notification system.
 %set_build_flags
 %make_build -f fedora/Makefile build PYTHON=%{python3}
 
+%check
+make -f fedora/Makefile check PYTHON=%{python3}
+
 %install
 %make_install -f fedora/Makefile PREFIX=%{_prefix} LIBDIR=%{_libdir} SYSCONFDIR=%{_sysconfdir} PYTHON=%{python3}
 # single-binary compiled package: own everything the build installed
@@ -43,5 +46,5 @@ Rofication provides an unobtrusive notification system.
 %files -f regolith-rofication.files
 
 %changelog
-* Sun Dec 06 2026 Joseph Moon <joemoonmeta@meta.com> - 1.6.0-1
+* Mon Dec 07 2026 Joseph Moon <joemoonmeta@meta.com> - 1.6.0-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
