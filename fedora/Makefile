@@ -26,7 +26,7 @@ build:
 
 .PHONY: check
 check:
-	@echo 'no upstream tests'
+	PYTHONPATH=$(CURDIR) $(PYTHON) -m unittest discover -v -s $(CURDIR)/tests -t $(CURDIR)/tests || [ $$? = 5 ]
 
 .PHONY: install-stage
 install-stage:
