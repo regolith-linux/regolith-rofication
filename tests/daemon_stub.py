@@ -6,6 +6,7 @@ Environment:
                  gets the transient hint
   STUB_LEGACY    used instead of /tmp/rofi_notification_daemon
   STUB_FALLBACK  used instead of /tmp/rofication-<uid> when XDG_RUNTIME_DIR isn't set
+  STUB_DBUS      when set, the real D-Bus service is kept (the test provides a session bus)
 """
 import os
 import runpy
@@ -48,6 +49,7 @@ if __name__ == '__main__':
         fallback = os.environ['STUB_FALLBACK']
         real_runtime_dir = _runtime.runtime_dir
         _runtime.runtime_dir = lambda: (fallback, True) if real_runtime_dir()[1] else real_runtime_dir()
-    rofication.RoficationDbusService = StubDbusService
+    if not os.environ.get('STUB_DBUS'):
+        rofication.RoficationDbusService = StubDbusService
     sys.argv = [DAEMON, *sys.argv[1:]]
     runpy.run_path(DAEMON, run_name='__main__')
