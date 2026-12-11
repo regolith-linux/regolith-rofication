@@ -15,6 +15,7 @@ BuildRequires:  python3-pip
 BuildRequires:  python3-wheel
 BuildRequires:  python3-setuptools
 BuildRequires:  python3-rpm-macros
+BuildRequires:  dbus-daemon
 BuildRequires:  python3-gobject
 BuildRequires:  python3-dbus
 
@@ -46,5 +47,5 @@ make -f fedora/Makefile check PYTHON=%{python3}
 %files -f regolith-rofication.files
 
 %changelog
-* Mon Dec 07 2026 Joseph Moon <joemoonmeta@meta.com> - 1.6.0-1
+* Thu Dec 10 2026 Joseph Moon <joemoonmeta@meta.com> - 1.6.0-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
