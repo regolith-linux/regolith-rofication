@@ -39,6 +39,8 @@ install-regolith-rofication: install-stage
 	$(INSTALL) -d "$(DESTDIR)/" && $(CP) "$(CURDIR)/_fedora_stage/." "$(DESTDIR)/"
 	$(INSTALL) -d "$(DESTDIR)/usr/bin"
 	$(CP) rofication-status "$(DESTDIR)/usr/bin/"
+	$(INSTALL) -d "$(DESTDIR)/usr/share/dbus-1/services"
+	$(CP) org.regolith.rofication.service "$(DESTDIR)/usr/share/dbus-1/services/"
 	@$(MAKE) -f fedora/Makefile post-install
 
 .PHONY: install post-install
